@@ -211,9 +211,16 @@ public class DeviceAdminListPreferenceController extends BasePreferenceControlle
         pref.setTitle(item.getName());
         pref.setIcon(item.getIcon());
         pref.setIconSize(TwoTargetPreference.ICON_SIZE_DEFAULT);
-        pref.setChecked(item.isActive());
+        final boolean active = item.isActive();
+        final boolean enabled = item.isEnabled();
+        // The preference can be reused after an administrator changes state.
+        // Clear any cached ECM UI restriction before applying its current state.
+        if (pref.isDisabledByEcm()) {
+            pref.setEnabled(true);
+        }
+        pref.setChecked(active);
         pref.setSummary(item.getDescription());
-        pref.setEnabled(item.isEnabled());
+        pref.setEnabled(enabled);
         pref.setOnPreferenceClickListener(preference -> {
             mMetricsFeatureProvider.logClickedPreference(preference, getMetricsCategory());
             final UserHandle user = item.getUser();
@@ -222,8 +229,12 @@ public class DeviceAdminListPreferenceController extends BasePreferenceControlle
         });
         pref.setOnPreferenceChangeListener((preference, newValue) -> false);
         pref.setSingleLineTitle(true);
-        pref.checkEcmRestrictionAndSetDisabled(Manifest.permission.BIND_DEVICE_ADMIN,
-                item.getPackageName());
+        // ECM protects granting access, not withdrawing it. The details activity
+        // still enforces the existing owner and managed-profile removal rules.
+        if (!active && enabled) {
+            pref.checkEcmRestrictionAndSetDisabled(Manifest.permission.BIND_DEVICE_ADMIN,
+                    item.getPackageName());
+        }
     }
 
     /**

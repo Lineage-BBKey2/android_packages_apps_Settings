@@ -31,6 +31,13 @@
         android:title="@string/notification_access_detail_switch"
         settings:controller="com.android.settings.applications.specialaccess.notificationaccess.ApprovalPreferenceController"/>
 
+    <Preference
+        android:key="blackberry_sparks_guidance"
+        android:title="@string/blackberry_sparks_review_restriction"
+        android:persistent="false"
+        settings:isPreferenceVisible="false"
+        settings:searchable="false" />
+
     <CheckBoxPreference
         android:key="type_filter_ongoing"
         android:title="@string/notif_type_ongoing"

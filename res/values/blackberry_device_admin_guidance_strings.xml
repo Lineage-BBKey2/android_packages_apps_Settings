@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Guidance for the original BlackBerry Launcher Lock device shortcut. -->
+<resources>
+    <string name="blackberry_device_admin_guidance_title">Set up Lock device</string>
+    <string name="blackberry_device_admin_guidance_message">The BlackBerry Launcher Lock device shortcut needs device administrator access. If you trust BlackBerry Launcher, open its App info page, tap the three-dot menu and select Allow restricted settings. Confirm your identity if asked, then use the Lock device shortcut again to decide whether to activate device administrator access.</string>
+    <string name="blackberry_device_admin_guidance_app_info">Open BlackBerry Launcher app info</string>
+</resources>

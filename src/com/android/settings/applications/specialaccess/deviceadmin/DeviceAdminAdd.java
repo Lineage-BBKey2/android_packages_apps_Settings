@@ -32,6 +32,7 @@ import static android.app.admin.DevicePolicyResources.Strings.Settings.UNINSTALL
 import static android.app.admin.DevicePolicyResources.Strings.Settings.USER_ADMIN_POLICIES_WARNING;
 import static android.app.admin.DevicePolicyResources.Strings.Settings.WORK_PROFILE_ADMIN_POLICIES_WARNING;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.ActivityManager;
 import android.app.Dialog;
@@ -293,6 +294,13 @@ public class DeviceAdminAdd extends CollapsingToolbarBaseActivity {
             }
         }
 
+        // Apps can start this exported activity directly, without going through the
+        // device admin list. Apply the same ECM check to new or expanded grants.
+        // Existing owners and already active admins being removed are not affected.
+        if ((!mDPM.isAdminActive(who) || mRefreshing) && finishIfActivationRestricted()) {
+            return;
+        }
+
         final CharSequence addMsgCharSequence = getIntent().getCharSequenceExtra(
                 DevicePolicyManager.EXTRA_ADD_EXPLANATION);
         if (addMsgCharSequence != null) {
@@ -507,7 +515,39 @@ public class DeviceAdminAdd extends CollapsingToolbarBaseActivity {
         }
     }
 
+    private boolean finishIfActivationRestricted() {
+        // Keep the separately validated system profile-owner provisioning flow intact.
+        if (mAddingProfileOwner) {
+            return false;
+        }
+        try {
+            final Intent warning = RestrictedLockUtilsInternal.checkIfRequiresEnhancedConfirmation(
+                    this, Manifest.permission.BIND_DEVICE_ADMIN, mDeviceAdmin.getPackageName());
+            if (warning == null) {
+                return false;
+            }
+            Log.d(TAG, "Device admin activation blocked by restricted settings");
+            // Offer navigation help for the original Launcher's Lock device shortcut.
+            // The denied activation still finishes with RESULT_CANCELED below.
+            if (!BlackBerryDeviceAdminGuidanceActivity.startIfSupported(this,
+                    mDeviceAdmin.getComponent(), getIntent().getAction())) {
+                startActivity(warning);
+            }
+        } catch (RuntimeException e) {
+            // Failure to check or show the warning must not grant administrator access.
+            Log.w(TAG, "Unable to check or display restricted settings for device admin", e);
+        }
+        setResult(RESULT_CANCELED);
+        finish();
+        return true;
+    }
+
     void addAndFinish() {
+        // Recheck at the actual grant, in case the restriction changed while the
+        // confirmation screen was open.
+        if (finishIfActivationRestricted()) {
+            return;
+        }
         try {
             logSpecialPermissionChange(true, mDeviceAdmin.getComponent().getPackageName());
             mDPM.setActiveAdmin(mDeviceAdmin.getComponent(), mRefreshing);

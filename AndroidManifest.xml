@@ -2394,6 +2394,11 @@
             </intent-filter>
         </activity>
 
+        <activity android:name=".applications.specialaccess.deviceadmin.BlackBerryDeviceAdminGuidanceActivity"
+                  android:exported="false"
+                  android:theme="@*android:style/Theme.DeviceDefault.Dialog.Alert.DayNight"
+                  android:excludeFromRecents="true" />
+
         <activity android:name=".applications.specialaccess.deviceadmin.ProfileOwnerAdd"
                   android:excludeFromRecents="true"
                   android:theme="@style/Transparent"

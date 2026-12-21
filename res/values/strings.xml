@@ -13934,4 +13934,9 @@
     <string name="legacy_sim_power_slot_recovery">SIM slot %1$d needs recovery. Turn it on to restore service.</string>
     <!-- BlackBerry category in Settings/Apps. -->
     <string name="category_name_blackberry">BlackBerry</string>
+    <!-- Guidance for the original BlackBerry Launcher notification listener when restricted. -->
+    <string name="blackberry_sparks_review_restriction">Review restricted settings</string>
+    <string name="blackberry_sparks_review_restriction_summary">BlackBerry Sparks needs notification access to add notification badges to app icons. Android has restricted this setting. Tap here to review the security warning, then return to this screen.</string>
+    <string name="blackberry_sparks_app_info">Open BlackBerry Launcher app info</string>
+    <string name="blackberry_sparks_app_info_summary">If you trust BlackBerry Launcher, open the three-dot menu and select Allow restricted settings. Confirm your identity if asked, then return here to decide whether to allow notification access.</string>
 </resources>

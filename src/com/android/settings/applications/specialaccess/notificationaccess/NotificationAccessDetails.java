@@ -23,8 +23,10 @@ import static com.android.settings.applications.AppInfoBase.ARG_PACKAGE_NAME;
 import android.Manifest;
 import android.app.AppOpsManager;
 import android.app.NotificationManager;
+import android.app.ecm.EnhancedConfirmationManager;
 import android.app.settings.SettingsEnums;
 import android.companion.ICompanionDeviceManager;
+import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -32,6 +34,7 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.content.pm.ServiceInfo;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.ServiceManager;
@@ -46,6 +49,7 @@ import android.util.Slog;
 import androidx.preference.Preference;
 import androidx.preference.PreferenceScreen;
 
+import com.android.internal.util.HexDump;
 import com.android.settings.R;
 import com.android.settings.SettingsActivity;
 import com.android.settings.applications.AppInfoBase;
@@ -55,12 +59,23 @@ import com.android.settings.dashboard.DashboardFragment;
 import com.android.settings.notification.NotificationBackend;
 import com.android.settingslib.RestrictedLockUtils;
 import com.android.settingslib.RestrictedLockUtilsInternal;
+import com.android.settingslib.RestrictedSwitchPreference;
 
 import java.util.List;
 import java.util.Objects;
 
 public class NotificationAccessDetails extends DashboardFragment {
     private static final String TAG = "NotifAccessDetails";
+    private static final String BLACKBERRY_SPARKS_GUIDANCE = "blackberry_sparks_guidance";
+    private static final ComponentName BLACKBERRY_SPARKS_COMPONENT = new ComponentName(
+            "com.blackberry.blackberrylauncher",
+            "com.blackberry.blackberrylauncher.data.NotificationTracker");
+    private static final byte[] BLACKBERRY_CERTIFICATE = HexDump.hexStringToByteArray(
+            "2C57985A7B46765617A029CC6AFAE861B"
+            + "0E5EAAC3F9CAA0B29F41C49EBAF378B");
+    private static final byte[] KRAB_CERTIFICATE = HexDump.hexStringToByteArray(
+            "93940C5A5366D4D98F56730F109B9624"
+                    + "967D8CD9BF4F055185161753B1915AEC");
 
     private NotificationBackend mNm = new NotificationBackend();
     private ComponentName mComponentName;
@@ -178,7 +193,9 @@ public class NotificationAccessDetails extends DashboardFragment {
 
         if (!refreshUi()) {
             finish();
+            return;
         }
+        updateBlackBerrySparksGuidance();
         Preference apps = getPreferenceScreen().findPreference(
                 use(BridgedAppsLinkPreferenceController.class).getPreferenceKey());
         if (apps != null) {
@@ -199,6 +216,111 @@ public class NotificationAccessDetails extends DashboardFragment {
                 return true;
             });
         }
+    }
+
+    // Keep the system's existing restricted-settings and notification-access consent flows.
+    // Only explain the extra steps for supported BlackBerry Launcher builds.
+    private boolean isBlackBerrySparksListener() {
+        if (!BLACKBERRY_SPARKS_COMPONENT.equals(mComponentName)
+                || mUserId != UserHandle.myUserId()
+                || !mIsNls
+                || mAppsControlDisallowedAdmin != null || mAppsControlDisallowedBySystem) {
+            return false;
+        }
+        try {
+            final String pkg = BLACKBERRY_SPARKS_COMPONENT.getPackageName();
+            final PackageInfo info = mPm.getPackageInfoAsUser(pkg, 0, mUserId);
+            final ServiceInfo service = mPm.getServiceInfo(BLACKBERRY_SPARKS_COMPONENT, 0);
+            return info.applicationInfo != null && info.applicationInfo.enabled
+                    && (info.getLongVersionCode() == 129 || info.getLongVersionCode() == 131)
+                    && info.applicationInfo.targetSdkVersion == Build.VERSION_CODES.P
+                    && service.enabled
+                    && Manifest.permission.BIND_NOTIFICATION_LISTENER_SERVICE.equals(
+                            service.permission)
+                    && (mPm.hasSigningCertificate(pkg, BLACKBERRY_CERTIFICATE,
+                            PackageManager.CERT_INPUT_SHA256)
+                            || (info.getLongVersionCode() == 131
+                                    && mPm.hasSigningCertificate(pkg, KRAB_CERTIFICATE,
+                                            PackageManager.CERT_INPUT_SHA256)));
+        } catch (PackageManager.NameNotFoundException | RuntimeException e) {
+            return false;
+        }
+    }
+
+    private boolean canOpenBlackBerryRestrictedSettings() {
+        // Mirror AppInfoDashboardFragment's eligibility check, without clearing the restriction.
+        try {
+            if (android.permission.flags.Flags.enhancedConfirmationModeApisEnabled()
+                    && android.security.Flags.extendEcmToAllSettings()) {
+                final EnhancedConfirmationManager manager =
+                        getContext().getSystemService(EnhancedConfirmationManager.class);
+                return manager != null && manager.isClearRestrictionAllowed(mPackageName);
+            }
+            final AppOpsManager appOps = getContext().getSystemService(AppOpsManager.class);
+            return appOps != null && appOps.noteOpNoThrow(
+                    AppOpsManager.OP_ACCESS_RESTRICTED_SETTINGS,
+                    mPackageInfo.applicationInfo.uid, mPackageName)
+                    == AppOpsManager.MODE_IGNORED;
+        } catch (PackageManager.NameNotFoundException | RuntimeException e) {
+            return false;
+        }
+    }
+
+    private boolean needsBlackBerrySparksGuidance(RestrictedSwitchPreference approval) {
+        return approval != null && isBlackBerrySparksListener()
+                && !approval.isChecked() && !approval.isDisabledByAdmin()
+                && approval.isDisabledByEcm();
+    }
+
+    private void updateBlackBerrySparksGuidance() {
+        final PreferenceScreen screen = getPreferenceScreen();
+        final Preference guide = screen.findPreference(BLACKBERRY_SPARKS_GUIDANCE);
+        final ApprovalPreferenceController controller = use(ApprovalPreferenceController.class);
+        final RestrictedSwitchPreference approval =
+                screen.findPreference(controller.getPreferenceKey());
+        if (guide == null) {
+            return;
+        }
+        final boolean show = needsBlackBerrySparksGuidance(approval);
+        guide.setVisible(show);
+        if (!show) {
+            guide.setOnPreferenceClickListener(null);
+            return;
+        }
+
+        final boolean canOpenAppInfo = canOpenBlackBerryRestrictedSettings();
+        guide.setTitle(canOpenAppInfo ? R.string.blackberry_sparks_app_info
+                : R.string.blackberry_sparks_review_restriction);
+        guide.setSummary(canOpenAppInfo ? R.string.blackberry_sparks_app_info_summary
+                : R.string.blackberry_sparks_review_restriction_summary);
+        guide.setOnPreferenceClickListener(preference -> {
+            // Refresh the standard switch before acting in case the state has changed.
+            if (!isBlackBerrySparksListener()) {
+                updateBlackBerrySparksGuidance();
+                return true;
+            }
+            controller.updateState(approval);
+            if (!needsBlackBerrySparksGuidance(approval)) {
+                updateBlackBerrySparksGuidance();
+                return true;
+            }
+            if (canOpenBlackBerryRestrictedSettings()) {
+                // Back returns to this detail page after the normal App info menu and
+                // authentication flow. No permissions or restrictions are changed here.
+                final Intent appInfo = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", BLACKBERRY_SPARKS_COMPONENT.getPackageName(), null))
+                        .setPackage(getContext().getPackageName());
+                try {
+                    startActivity(appInfo);
+                } catch (ActivityNotFoundException | SecurityException e) {
+                    Log.w(TAG, "Unable to open BlackBerry Launcher app info", e);
+                }
+            } else {
+                // The standard restricted preference handles the system security warning.
+                approval.performClick();
+            }
+            return true;
+        });
     }
 
     protected void retrieveAppEntry() {
