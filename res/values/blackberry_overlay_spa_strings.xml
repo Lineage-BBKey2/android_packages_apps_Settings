@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Guidance for the original BlackBerry Privacy Shade / Redactor overlay permission. -->
+<resources>
+    <string name="blackberry_overlay_spa_review_restriction">Review restricted settings</string>
+    <string name="blackberry_overlay_spa_review_restriction_summary">Privacy Shade and Redactor need permission to display over other apps. Android has restricted this setting. Tap here to review the security warning, then return to this screen.</string>
+    <string name="blackberry_overlay_spa_app_info">Open BlackBerry Privacy Shade app info</string>
+    <string name="blackberry_overlay_spa_app_info_summary">If you trust Privacy Shade, open the three-dot menu and select Allow restricted settings. Confirm your identity if asked, then return here to decide whether to allow display over other apps.</string>
+</resources>
